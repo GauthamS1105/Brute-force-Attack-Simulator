@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Educational brute-force attack simulator demonstrating password security, rate limiting, and account lockout mechanisms." />
+  <title>🔐 Brute Force Attack Simulator</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+  <!-- ========== TOP BAR ========== -->
+  <header class="top-bar">
+    <div class="logo">
+      <span>🔐</span> Brute Force Simulator
+    </div>
+    <div class="top-bar-actions">
+      <button class="btn btn-outline btn-sm" onclick="exportResults()" title="Export results as JSON">📥 Export</button>
+      <button class="theme-toggle" id="theme-toggle" title="Toggle dark/light mode"></button>
+    </div>
+  </header>
+
+  <!-- ========== TOAST CONTAINER ========== -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- ========== MAIN LAYOUT ========== -->
+  <main class="app-layout">
+
+    <!-- ====== LEFT PANEL ====== -->
+    <aside class="left-panel">
+
+      <!-- Account Setup Card -->
+      <div class="card" id="card-setup">
+        <div class="card-title">🛡️ Account Configuration</div>
+
+        <div class="form-group">
+          <label for="input-username">Username</label>
+          <input class="input" type="text" id="input-username" value="admin" placeholder="admin" />
+        </div>
+
+        <div class="form-group">
+          <label for="input-password">Password</label>
+          <div class="password-wrapper">
+            <input class="input" type="password" id="input-password" placeholder="Enter password..." autocomplete="off" />
+            <button type="button" class="password-toggle-btn" id="toggle-pw" onclick="togglePasswordVisibility('input-password', 'toggle-pw')" title="Toggle password visibility">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+          <div class="strength-meter">
+            <div class="strength-meter-fill" id="strength-fill"></div>
+          </div>
+          <div class="strength-label" id="strength-label"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="charset-mode">Simulation Charset Mode</label>
+          <select class="input" id="charset-mode">
+            <option value="alpha">Alphabets (a-z, A-Z)</option>
+            <option value="numeric">Numbers (0-9)</option>
+            <option value="both" selected>Both (Alpha + Numeric)</option>
+          </select>
+          <p style="font-size:0.7rem; color:var(--text-muted); margin-top:4px;">Determines which characters the attacker will try.</p>
+        </div>
+
+        <button class="btn btn-primary btn-block" onclick="setupAccount()">🔒 Create Account</button>
+
+        <div class="mt-4">
+          <label style="font-size:.78rem;color:var(--text-muted);display:block;margin-bottom:8px;">Or use a preset:</label>
+          <div class="preset-chips">
+            <button class="chip" onclick="usePreset('weak')">🟢 Weak</button>
+            <button class="chip" onclick="usePreset('medium')">🟡 Medium</button>
+            <button class="chip" onclick="usePreset('strong')">🔴 Strong</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulation Controls Card -->
+      <div class="card" id="card-controls">
+        <div class="card-title">⚙️ Simulation Controls</div>
+
+        <div class="btn-group mb-2">
+          <button class="btn btn-success" id="btn-start" onclick="startSimulation()" disabled>▶ Start</button>
+          <button class="btn btn-warning" id="btn-pause" onclick="pauseSimulation()" disabled>⏸ Pause</button>
+          <button class="btn btn-info"    id="btn-resume" onclick="pauseSimulation()" style="display:none;">▶ Resume</button>
+          <button class="btn btn-danger"  id="btn-stop"  onclick="stopSimulation()" disabled>⏹ Stop</button>
+        </div>
+
+        <button class="btn btn-outline btn-block btn-sm mt-2" onclick="resetSystem()">🔄 Reset System</button>
+      </div>
+
+      <!-- Defense Configuration Card -->
+      <div class="card" id="card-defense">
+        <div class="card-title">🛡️ Defense Configuration</div>
+
+        <div class="form-group">
+          <label for="input-max-attempts">Max Failed Attempts Before Lockout</label>
+          <input type="range" class="speed-slider" id="input-max-attempts" min="0" max="6" step="1" value="1" />
+          <div id="max-attempts-value" style="font-size:0.82rem; color:var(--text-muted); margin-top:4px; font-family:var(--font-mono);">10 attempts</div>
+        </div>
+
+        <div class="form-group">
+          <label for="input-lockout-dur">Lockout Duration</label>
+          <input type="range" class="speed-slider" id="input-lockout-dur" min="0" max="4" step="1" value="2" />
+          <div id="lockout-dur-value" style="font-size:0.82rem; color:var(--text-muted); margin-top:4px; font-family:var(--font-mono);">10s</div>
+        </div>
+
+        <button class="btn btn-primary btn-block btn-sm" onclick="updateConfig()">💾 Apply Config</button>
+      </div>
+
+      <!-- Manual Login Card -->
+      <div class="card" id="card-manual">
+        <div class="card-title">🔑 Manual Login Test</div>
+        <p style="font-size:.78rem;color:var(--text-muted);margin-bottom:12px;">Try logging in yourself against the configured account.</p>
+        <div class="form-group">
+          <input class="input" type="text" id="manual-username" placeholder="Username" value="admin" />
+        </div>
+        <div class="form-group">
+          <div class="password-wrapper">
+            <input class="input" type="password" id="manual-password" placeholder="Password" />
+            <button type="button" class="password-toggle-btn" id="toggle-pw-manual" onclick="togglePasswordVisibility('manual-password', 'toggle-pw-manual')" title="Toggle password visibility">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block btn-sm" onclick="manualLogin()">🔓 Attempt Login</button>
+      </div>
+
+    </aside>
+
+    <!-- ====== RIGHT PANEL ====== -->
+    <section class="right-panel">
+
+      <!-- Status Banner -->
+      <div class="status-banner idle" id="status-banner">
+        <div class="status-dot"></div>
+        <span id="status-text">System ready — configure an account to begin</span>
+      </div>
+
+      <!-- Current Attempt + Login Sim -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <!-- Current Attempt Display -->
+        <div class="card" style="padding:16px;">
+          <div class="card-title">🎯 Current Attempt</div>
+          <div class="current-try">
+            <div>
+              <div class="label">TRYING PASSWORD</div>
+              <div class="password-display" id="current-pw-display"></div>
+            </div>
+          </div>
+          <!-- Lockout Progress -->
+          <div style="margin-top:10px;">
+            <div style="font-size:.72rem;color:var(--text-muted);" id="lockout-label">0 / -- attempts before lockout</div>
+            <div class="progress-bar-container">
+              <div class="progress-bar-fill" id="lockout-progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Login Simulation Visual -->
+        <div class="card" style="padding:16px;">
+          <div class="card-title">🖥️ Target Login Form</div>
+          <div class="login-sim-card">
+            <h3>🔐 Secure Login</h3>
+            <div class="form-group">
+              <label style="font-size:.75rem;color:var(--text-muted);">Username</label>
+              <input class="input" type="text" value="admin" readonly style="opacity:.6;" />
+            </div>
+            <div class="form-group">
+              <label style="font-size:.75rem;color:var(--text-muted);">Password</label>
+              <input class="input input-animated" type="text" id="login-sim-pw" readonly placeholder="waiting..." style="font-weight:700;letter-spacing:1px;" />
+            </div>
+            <button class="btn btn-success btn-block" id="btn-auto-login" style="display:none;margin-top:12px;" onclick="manualLoginFromSim()">🔓 Log In Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Terminal -->
+      <div class="card">
+        <div class="card-title">📟 Live Attack Terminal</div>
+        <div class="terminal" id="terminal-output">
+          <div class="terminal-line" style="color:var(--text-muted);">
+            <span>System ready. Configure an account and start the simulation.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Metrics Grid -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-value" id="metric-total">0</div>
+          <div class="metric-label">Total Attempts</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value danger" id="metric-failed">0</div>
+          <div class="metric-label">Failed</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value success" id="metric-success">0</div>
+          <div class="metric-label">Successful</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value warning" id="metric-lockouts">0</div>
+          <div class="metric-label">Lockouts</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value" id="metric-time">--</div>
+          <div class="metric-label">Time Elapsed</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value success" id="metric-crack">--</div>
+          <div class="metric-label">Crack Time</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-grid">
+        <div class="chart-wrapper">
+          <div class="card-title">📈 Attempts Over Time</div>
+          <div style="height:240px;"><canvas id="chart-line"></canvas></div>
+        </div>
+        <div class="chart-wrapper">
+          <div class="card-title">🍩 Success vs Failure</div>
+          <div style="height:240px;"><canvas id="chart-pie"></canvas></div>
+        </div>
+        <div class="chart-wrapper">
+          <div class="card-title">📊 Strength vs Crack Time</div>
+          <div style="height:240px;"><canvas id="chart-bar"></canvas></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ========== DISCLAIMER ========== -->
+  <footer class="disclaimer">
+    ⚠️ <strong>Educational Tool Only</strong> — This simulator operates entirely on a local server with internal accounts.
+    No real systems are targeted. Built to demonstrate password security concepts.
+  </footer>
+
+  <!-- Scripts -->
+  <script src="/static/script.js"></script>
+</body>
+</html>
